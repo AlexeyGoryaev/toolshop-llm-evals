@@ -3,7 +3,7 @@ description: Toolshop support assistant - LLM evals
 
 # 1. WHAT we send: the prompt (system instructions + user question)
 prompts:
-  - file://prompts/support-assistant.json
+  - file://prompts/support-assistant.yaml
 
 # 2. WHO answers: the model under test (local, via Ollama)
 providers:
@@ -16,7 +16,7 @@ providers:
 # so we point the judge to our local Ollama model instead.
 defaultTest:
   options:
-    provider: ollama:chat:llama3.2:3b
+    provider: ollama:chat:qwen2.5:7b
 
 # 3. HOW we check: test cases, each with input variables and assertions
 tests:

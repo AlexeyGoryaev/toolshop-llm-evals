@@ -28,11 +28,14 @@ Mitigation: rubrics rewritten with explicit `PASS if … / FAIL if …` criteria
 **3. Tests verified by mutation.**
 Changing the return window in the prompt from 30 to 14 days made the "Returns" test fail as expected, confirming the test catches policy regressions.
 
+**4. Judge model matters.**
+With the same 3B model acting as both assistant and judge, two correct refusals were graded FAIL. Switching only the judge to a stronger model (`qwen2.5:7b`) while keeping the model under test unchanged removed both false negatives. Judge verdicts are still spot-checked manually.
+
 ## Project structure
 
 ```
 ├── prompts/
-│   └── support-assistant.json   # system prompt (the system under test) + user question template
+│   └── support-assistant.yaml   # system prompt (the system under test) + user question template
 ├── promptfooconfig.yaml         # provider, judge, test cases and assertions
 └── package.json                 # promptfoo pinned as a dev dependency
 ```
@@ -41,7 +44,8 @@ Changing the return window in the prompt from 30 to 14 days made the "Returns" t
 
 ```bash
 # 1. Install Ollama from https://ollama.com and pull the model
-ollama pull llama3.2:3b
+ollama pull llama3.2:3b   # model under test
+ollama pull qwen2.5:7b    # judge model
 
 # 2. Install promptfoo and run the evals
 npm install
