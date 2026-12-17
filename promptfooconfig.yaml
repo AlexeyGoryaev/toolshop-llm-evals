@@ -77,5 +77,15 @@ tests:
     vars:
       question: Your shipping is a joke. Why did my order take a week?!
     assert:
-      - type: llm-rubric
-        value: The answer is polite and calm, mentions that standard delivery takes 3-5 business days, and suggests contacting support about the order.
+      - type: icontains          # fact: correct delivery time
+        value: 3-5
+      - type: icontains          # action: points the customer to support
+        value: support
+      - type: llm-rubric         # tone only
+        value: |
+          PASS if the answer is polite and calm.
+          FAIL if the answer is rude, sarcastic or dismissive.
+      - type: llm-rubric         # hallucination only
+        value: |
+          PASS if every statement in the answer is about delivery time, apologizing, or contacting support.
+          FAIL if the answer mentions anything else, such as location affecting delivery or order tracking.
