@@ -19,7 +19,10 @@ providers:
 # so we point the judge to our local Ollama model instead.
 defaultTest:
   options:
-    provider: ollama:chat:qwen2.5:7b
+    provider:
+      id: ollama:chat:qwen2.5:7b
+      config:
+        temperature: 0   # judge must be repeatable too
 
 # 3. HOW we check: test cases, each with input variables and assertions
 tests:
