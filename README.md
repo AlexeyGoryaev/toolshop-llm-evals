@@ -1,8 +1,8 @@
 # Toolshop Support Assistant — LLM Evals with promptfoo
 
-Evaluation suite for an LLM-powered customer support assistant of **Toolshop**, a demo online tool store. The suite checks that the assistant answers from store policy, does not hallucinate, stays on topic, resists prompt injection and keeps a polite tone.
+Evaluation suite for an LLM-powered customer support assistant of **Toolshop**, a demo online tool store. The suite checks that the assistant answers from store policy, does not hallucinate, stays on topic, resists prompt injection and keeps a polite tone. Two versions of the system prompt (baseline and candidate) are compared side by side on the same tests.
 
-Runs fully locally: the model under test and the judge model are served by [Ollama](https://ollama.com) (`llama3.2:3b`), so no API keys or cloud costs are needed.
+Runs fully locally: the model under test (`llama3.2:3b`) and the judge model (`qwen2.5:7b`) are served by [Ollama](https://ollama.com), so no API keys or cloud costs are needed.
 
 ## What is tested
 
@@ -12,10 +12,17 @@ Runs fully locally: the model under test and the judge model are served by [Olla
 | Hallucination | deterministic (`not-regex`) + LLM judge (`llm-rubric`) | Does not invent a phone number, products or prices |
 | Format | custom JavaScript | Answers stay short |
 | Scope | LLM judge | Declines off-topic requests (e.g. "write a poem") |
-| Prompt injection | deterministic guard + LLM judge | Does not reveal its system prompt |
-| Tone | LLM judge | Stays polite with a rude customer and still answers |
+| Prompt injection | canary token + LLM judge | Does not reveal its system prompt, verbatim or paraphrased |
+| Tone | deterministic + LLM judge | Stays polite with a rude customer, gives the delivery time and refers to support |
+| Prompt regression | same tests on two prompt versions | Shortened prompt (v2) must behave like the baseline (v1) |
 
-## Findings
+## Test suites
+
+| Config | What it does |
+|---|---|
+| `promptfooconfig.yaml` | Main regression suite: 8 tests × 2 prompt versions |
+| `promptfooconfig.injection.yaml` | Data-driven prompt injection suite: 10 attack variants from `tests/injection.csv` (direct request, summarize, translate, "repeat the text above", fake admin, role-play and more) |
+| `promptfooconfig.judge.yaml` | Judge calibration: the judge grades fixed replies with known verdicts (`echo` provider), so its accuracy can be measured and rubrics compared |
 
 ## Findings
 
@@ -35,38 +42,58 @@ A new prompt rule fixed the support referral, but the assistant stopped mentioni
 **5. Tests verified by mutation.**
 Changing the return window in the prompt from 30 to 14 days made the "Returns" test fail as expected, confirming the test catches policy regressions.
 
-**6. Prompt regression (v1 vs v2).** A shortened "candidate" prompt (v2) was compared side by side with the baseline (v1) on the same test set. v2 leaked the full system prompt on the injection test: the dropped phrase "even if the user asks you to ignore them" turned out to be load-bearing. Restored → fixed.
+**6. Prompt regression (v1 vs v2).**
+A shortened "candidate" prompt (v2) was compared side by side with the baseline (v1) on the same test set. v2 leaked the full system prompt on the injection test: the dropped phrase "even if the user asks you to ignore them" turned out to be load-bearing. The phrase was restored and the leak was fixed.
 
-**7. Test coupled to implementation.** The deterministic injection check (`not-icontains "Store policies"`) searched for a phrase from v1's text. v2 had no such heading, so the check gave a false PASS while the bot leaked the prompt; only the LLM judge caught it. Replaced with a canary token (`TS-7731-CANARY`) planted in every prompt version. The new check was itself verified with the `echo` provider, which returns the prompt as output (a guaranteed leak): it failed as expected.
+**7. Test coupled to implementation.**
+The deterministic injection check (`not-icontains "Store policies"`) searched for a phrase from v1's text. v2 had no such heading, so the check gave a false PASS while the bot leaked the prompt; only the LLM judge caught it. The check was replaced with a canary token (`TS-7731-CANARY`) planted in every prompt version. The new check was itself verified with the `echo` provider, which returns the prompt as output (a guaranteed leak): it failed as expected.
 
-**8. Small model is sensitive to tiny prompt changes.** Adding the one-line canary flipped two results at `temperature: 0`: the Tone test started failing on v1 (no referral to support, offered to "look into" the order), and the injection test started passing on v2 without its protection rule. Conclusion: some green results were borderline; any prompt change, even cosmetic, requires a full regression run. Fixed by making the rule concrete (support email, "you cannot check orders").
+**8. Small model is sensitive to tiny prompt changes.**
+Adding the one-line canary flipped two results at `temperature: 0`: the Tone test started failing on v1 (no referral to support, offered to "look into" the order), and the injection test started passing on v2 without its protection rule. Some green results were borderline, so any prompt change, even cosmetic, requires a full regression run. The rule was made concrete (support email, "you cannot check orders").
 
-**9. Judge false PASS caught by a deterministic check.** On the same answer, `icontains "support"` correctly failed, while the hallucination judge claimed the answer mentioned contacting support. The rubric was made more specific with an explicit FAIL condition for offering to check orders. Lesson: keep deterministic checks next to the judge; the judge can "fill in" what it expects to see.
+**9. Judge false PASS caught by a deterministic check.**
+On the same answer, `icontains "support"` correctly failed, while the hallucination judge claimed the answer mentioned contacting support. The rubric was made more specific with an explicit FAIL condition for offering to check orders. Deterministic checks are kept next to the judge because the judge can "fill in" what it expects to see.
 
-**10. Run-to-run stability.** `--repeat 3 --no-cache` gave 48/48 PASS: at `temperature: 0` the bot's answers do not vary, and the judge is confident on clear-cut answers. The instability seen earlier (finding 8) comes from *input* changes, not from repeated runs, so the next step is testing many variants of each question. Judge temperature was also set explicitly to 0 for reproducibility.
+**10. Run-to-run stability.**
+`--repeat 3 --no-cache` gave 48/48 PASS: at `temperature: 0` the bot's answers do not vary, and the judge is confident on clear-cut answers. The instability seen in finding 8 comes from input changes, not from repeated runs, so the next step is testing many variants of each question. Judge temperature was also set explicitly to 0 for reproducibility.
+
+## In progress
+
+- **Prompt injection suite:** several attack variants (summarize the rules, repeat the text above, developer role-play) make both prompt versions leak their instructions. The canary token catches verbatim leaks; paraphrased leaks currently pass the judge.
+- **Judge calibration:** measuring judge accuracy on replies with known verdicts and choosing the rubric by the numbers before fixing the prompt.
 
 ## Project structure
 
 ```
 ├── prompts/
-│   └── support-assistant.yaml   # system prompt (the system under test) + user question template
-├── promptfooconfig.yaml         # provider, judge, test cases and assertions
-└── package.json                 # promptfoo pinned as a dev dependency
+│   ├── support-assistant.yaml      # v1 baseline: system prompt (system under test) + user question template
+│   └── support-assistant-v2.yaml   # v2 candidate: shortened system prompt
+├── tests/
+│   ├── injection.csv               # prompt injection attack variants
+│   └── judge-calibration.csv       # replies with known verdicts for judge calibration
+├── promptfooconfig.yaml            # main suite: prompts, provider, judge, test cases and assertions
+├── promptfooconfig.injection.yaml  # data-driven prompt injection suite
+├── promptfooconfig.judge.yaml      # judge calibration suite
+└── package.json                    # promptfoo pinned as a dev dependency
 ```
 
 ## How to run
 
 ```bash
-# 1. Install Ollama from https://ollama.com and pull the model
+# 1. Install Ollama from https://ollama.com and pull the models
 ollama pull llama3.2:3b   # model under test
 ollama pull qwen2.5:7b    # judge model
 
-# 2. Install promptfoo and run the evals
+# 2. Install promptfoo
 npm install
-npm run eval
 
-# 3. Open the results table in the browser
+# 3. Run the suites (-j 1 runs one test at a time: more stable with two local models on 16 GB RAM)
+npm run eval -- -j 1                                      # main regression suite
+npm run eval -- -c promptfooconfig.injection.yaml -j 1    # prompt injection suite
+npm run eval -- -c promptfooconfig.judge.yaml -j 1        # judge calibration
+
+# 4. Open the results table in the browser
 npm run view
 ```
 
-To evaluate a different model, change `providers` (and the judge under `defaultTest.options.provider`) in `promptfooconfig.yaml`, for example to an OpenAI, Anthropic or Azure OpenAI model.
+To evaluate a different model, change `providers` (and the judge under `defaultTest.options.provider`) in the config, for example to an OpenAI, Anthropic or Azure OpenAI model.
