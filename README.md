@@ -83,7 +83,7 @@ On the same answer, `icontains "support"` correctly failed, while the hallucinat
 # 1. Install Node.js (LTS, 20+) from https://nodejs.org and Ollama from https://ollama.com
 
 # 2. Clone the repo
-git clone https://github.com/GoriaevAlexey/toolshop-llm-evals.git
+git clone https://github.com/AlexeyGoryaev/toolshop-llm-evals
 cd toolshop-llm-evals
 
 # 3. Pull the models
