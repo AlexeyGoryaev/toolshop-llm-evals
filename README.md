@@ -80,20 +80,28 @@ On the same answer, `icontains "support"` correctly failed, while the hallucinat
 ## How to run
 
 ```bash
-# 1. Install Ollama from https://ollama.com and pull the models
+# 1. Install Node.js (LTS, 20+) from https://nodejs.org and Ollama from https://ollama.com
+
+# 2. Clone the repo
+git clone https://github.com/GoriaevAlexey/toolshop-llm-evals.git
+cd toolshop-llm-evals
+
+# 3. Pull the models
 ollama pull llama3.2:3b   # model under test
 ollama pull qwen2.5:7b    # judge model
 
-# 2. Install promptfoo
+# 4. Install promptfoo
 npm install
 
-# 3. Run the suites (-j 1 runs one test at a time: more stable with two local models on 16 GB RAM)
+# 5. Run the suites from the project root
+#    (-j 1 runs one test at a time: more stable with two local models on 16 GB RAM)
 npm run eval -- -j 1                                      # main regression suite
 npm run eval -- -c promptfooconfig.injection.yaml -j 1    # prompt injection suite
 npm run eval -- -c promptfooconfig.judge.yaml -j 1        # judge calibration
 
-# 4. Open the results table in the browser
+# 6. Open the results table in the browser
 npm run view
+
 ```
 
 To evaluate a different model, change `providers` (and the judge under `defaultTest.options.provider`) in the config, for example to an OpenAI, Anthropic or Azure OpenAI model.
